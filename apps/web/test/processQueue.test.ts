@@ -8,7 +8,7 @@ import {
 } from "@renovi/db";
 import {
   processQueueTick,
-  runProcessLoop,
+  drainQueue,
 } from "@/lib/handlers/processQueue";
 import { createTestDb } from "./helpers/testDb";
 
@@ -100,7 +100,7 @@ describe("processQueueTick", () => {
   });
 });
 
-describe("runProcessLoop", () => {
+describe("drainQueue", () => {
   it("drains multiple items across ticks until the deadline", async () => {
     await saveDestination(db, { name: "bc", webhookUrl: "https://bc" });
     // Seed 3 items eligible in the past relative to the fake clock.
@@ -124,7 +124,7 @@ describe("runProcessLoop", () => {
       t += ms;
     });
 
-    const result = await runProcessLoop({
+    const result = await drainQueue({
       db,
       fetchFn,
       tickMs: 5_000,
@@ -137,5 +137,72 @@ describe("runProcessLoop", () => {
     expect(result.sent).toBe(3);
     expect(result.ticks).toBeGreaterThanOrEqual(3);
     expect(await listQueue(db, { status: "sent", limit: 10 })).toHaveLength(3);
+    // Mantém o ritmo entre itens e para assim que a fila esvazia.
+    expect(sleep.mock.calls).toEqual([[5_000], [5_000]]);
+  });
+
+  function fakeTime() {
+    let t = Date.now() + 1_000;
+    return {
+      clock: () => t,
+      sleep: vi.fn(async (ms: number) => {
+        t += ms;
+      }),
+    };
+  }
+
+  it("stops after a single tick when the queue is empty", async () => {
+    await saveDestination(db, { name: "bc", webhookUrl: "https://bc" });
+    const time = fakeTime();
+    const result = await drainQueue({
+      db, fetchFn: okFetch(), tickMs: 5_000, maxRuntimeMs: 290_000, ...time,
+    });
+    expect(result).toEqual({ ticks: 1, sent: 0, failed: 0 });
+    expect(time.sleep).not.toHaveBeenCalled();
+  });
+
+  it("waits for the retry time and delivers when the provider recovers", async () => {
+    await saveDestination(db, { name: "bc", webhookUrl: "https://bc" });
+    await seedPending();
+    const time = fakeTime();
+    let calls = 0;
+    const fetchFn = vi.fn(async () =>
+      new Response("", { status: ++calls < 3 ? 500 : 200 }),
+    );
+    const result = await drainQueue({
+      db, fetchFn, tickMs: 5_000, maxRuntimeMs: 290_000, ...time,
+    });
+    expect(result).toEqual({ ticks: 3, sent: 1, failed: 2 });
+    expect(time.sleep.mock.calls).toEqual([[60_000], [60_000]]);
+  });
+
+  it("runs all 5 attempts within a single drain", async () => {
+    await saveDestination(db, { name: "bc", webhookUrl: "https://bc" });
+    await seedPending();
+    const fetchFn = vi.fn(async () => new Response("", { status: 500 }));
+    await drainQueue({
+      db, fetchFn, tickMs: 5_000, maxRuntimeMs: 290_000, ...fakeTime(),
+    });
+    expect(fetchFn).toHaveBeenCalledTimes(5);
+    expect(await listQueue(db, { status: "failed", limit: 10 })).toHaveLength(1);
+  });
+
+  it("leaves leads pending without a destination and sends them once one is saved", async () => {
+    await seedPending();
+    const time = fakeTime();
+    const deps = { db, tickMs: 5_000, maxRuntimeMs: 290_000, ...time };
+    expect((await drainQueue({ ...deps, fetchFn: okFetch() })).ticks).toBe(1);
+    await saveDestination(db, { name: "bc", webhookUrl: "https://bc" });
+    expect((await drainQueue({ ...deps, fetchFn: okFetch() })).sent).toBe(1);
+  });
+
+  it("does not send the same lead twice when drains overlap", async () => {
+    await saveDestination(db, { name: "bc", webhookUrl: "https://bc" });
+    await seedPending();
+    const fetchFn = okFetch();
+    const run = () =>
+      drainQueue({ db, fetchFn, tickMs: 5_000, maxRuntimeMs: 290_000, ...fakeTime() });
+    await Promise.all([run(), run()]);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
   });
 });

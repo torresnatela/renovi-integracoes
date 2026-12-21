@@ -1,6 +1,7 @@
 import {
   claimNext,
   getActiveDestination,
+  getNextPendingAt,
   markFailed,
   markSent,
   type Database,
@@ -96,10 +97,14 @@ export interface LoopResult {
 }
 
 /**
- * Self-loop: como o Vercel Cron só dispara de minuto em minuto, este endpoint
- * roda em loop por ~maxRuntimeMs, processando a fila a cada tickMs (~5s).
+ * Esvazia a fila e PARA. Roda logo depois de cada evento que cria trabalho
+ * (webhook, reenvio, troca de link) e, como rede de segurança, pelo cron.
+ *
+ * Com itens na fila mantém o ritmo de um tick a cada tickMs. Se só restam
+ * retentativas futuras, espera o horário delas sem consultar o banco. Sem nada
+ * pendente, encerra: é isso que deixa o Neon dormir (ele cobra por hora acordado).
  */
-export async function runProcessLoop(deps: LoopDeps): Promise<LoopResult> {
+export async function drainQueue(deps: LoopDeps): Promise<LoopResult> {
   const start = deps.clock();
   let ticks = 0;
   let sent = 0;
@@ -117,8 +122,16 @@ export async function runProcessLoop(deps: LoopDeps): Promise<LoopResult> {
     sent += result.sent;
     failed += result.failed;
 
-    if (deps.clock() - start >= deps.maxRuntimeMs) break;
-    await deps.sleep(deps.tickMs);
+    // Sem link ativo nada pode sair; salvar um link dispara outra drenagem.
+    if (result.noDestination) break;
+
+    const nextAt = await getNextPendingAt(deps.db);
+    if (!nextAt) break;
+
+    const now = deps.clock();
+    const wait = Math.max(deps.tickMs, nextAt.getTime() - now);
+    if (now - start + wait >= deps.maxRuntimeMs) break;
+    await deps.sleep(wait);
   }
 
   return { ticks, sent, failed };

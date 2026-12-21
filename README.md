@@ -26,10 +26,11 @@ apps/web        @renovi/web   Next.js: endpoint do webhook, cron e admin.
    Loga o payload bruto em `webhook_logs` e, para cada lead **com telefone
    válido**, enfileira um item estruturado em `send_queue` (idempotente por
    `event_uuid` do RD). Leads sem telefone são apenas logados (`no_phone`).
-2. **`/api/cron/process-queue`** — disparado pelo Vercel Cron a cada minuto.
-   Roda em **self-loop** por ~55s, processando a fila **a cada 5s**: pega o
-   próximo item `pending`, faz `POST` do payload para o link ativo do
-   BotConversa e marca `sent`/`failed` (com backoff e retentativas).
+2. **Envio** — começa logo após a resposta do webhook (`after()`), a um item a
+   cada 5s: faz `POST` do payload para o link ativo do BotConversa e marca
+   `sent`/`failed` (com backoff e retentativas). Quando a fila esvazia, para, e
+   o Neon pode dormir. Reenviar um item ou salvar um link também dispara o envio.
+   **`/api/cron/process-queue`** roda a cada 30 min como rede de segurança.
 3. **`/admin`** — cadastra o link do BotConversa e mostra logs + fila em tempo
    real (polling de 4s).
 
@@ -107,7 +108,7 @@ curl http://localhost:3000/api/cron/process-queue
    Rode `pnpm db:migrate` (localmente apontando para o Neon, ou num passo de
    build/release).
 3. **Cron**: já configurado em `apps/web/vercel.json`
-   (`* * * * *` → `/api/cron/process-queue`).
+   (`*/30 * * * *` → `/api/cron/process-queue`).
 
 > ⚠️ **Plano necessário para o cron de 1 minuto.** O Vercel Cron só dispara em
 > intervalos de minuto no plano **Pro**. No **Hobby** ele roda ~1x/dia, o que
@@ -124,7 +125,7 @@ curl http://localhost:3000/api/cron/process-queue
 | `DATABASE_URL`          | Conexão Neon com pool (app/runtime).                 |
 | `DATABASE_URL_UNPOOLED` | Conexão sem pool (migrations `drizzle-kit`).         |
 | `CRON_TICK_MS`          | Intervalo entre ticks da fila (padrão `5000`).       |
-| `CRON_MAX_RUNTIME_MS`   | Duração do self-loop por invocação (padrão `55000`). |
+| `QUEUE_MAX_RUNTIME_MS`  | Duração máxima de uma drenagem (padrão `290000`).    |
 | `CRON_BATCH_SIZE`       | Itens processados por tick (padrão `1`).             |
 
 ## Próximas integrações

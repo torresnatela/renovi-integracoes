@@ -89,6 +89,20 @@ export async function claimNext(
   });
 }
 
+/**
+ * Horário em que o próximo item `pending` fica pronto para envio, ou `null` se
+ * não há nada pendente. Permite esperar o momento certo sem varrer o banco.
+ */
+export async function getNextPendingAt(db: Database): Promise<Date | null> {
+  const [row] = await db
+    .select({ nextAttemptAt: sendQueue.nextAttemptAt })
+    .from(sendQueue)
+    .where(eq(sendQueue.status, "pending"))
+    .orderBy(asc(sendQueue.nextAttemptAt))
+    .limit(1);
+  return row?.nextAttemptAt ?? null;
+}
+
 export async function markSent(
   db: Database,
   id: string,

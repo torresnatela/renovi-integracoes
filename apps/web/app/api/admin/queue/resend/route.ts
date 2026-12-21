@@ -1,8 +1,11 @@
 import { getDb } from "@renovi/db";
+import { drainAfterResponse } from "@/lib/drain";
 import { resendQueueItem } from "@/lib/handlers/resendQueueItem";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// O envio da fila continua depois da resposta (inclui as retentativas).
+export const maxDuration = 300;
 
 export async function POST(req: Request): Promise<Response> {
   const db = getDb();
@@ -22,6 +25,8 @@ export async function POST(req: Request): Promise<Response> {
   }
 
   const result = await resendQueueItem({ db, fetchFn: fetch, id });
+  // Se o reenvio falhou, o item voltou para a fila com nova tentativa marcada.
+  drainAfterResponse();
   const httpStatus = result.ok
     ? 200
     : result.reason === "not_found"

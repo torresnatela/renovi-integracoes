@@ -12,7 +12,9 @@ export type Database = PgDatabase<any, typeof schema, any>;
 
 export function createDbClient(connectionString: string): Database {
   // `prepare: false` é necessário para o endpoint com pool (PgBouncer) do Neon.
-  const sql = postgres(connectionString, { prepare: false });
+  // `idle_timeout` (s): o banco agora dorme entre leads; não guardar conexão
+  // ociosa evita reaproveitar uma que já caiu.
+  const sql = postgres(connectionString, { prepare: false, idle_timeout: 20 });
   return drizzle(sql, { schema }) as unknown as Database;
 }
 

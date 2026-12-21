@@ -40,7 +40,7 @@ services:
     environment:
       DATABASE_URL: postgresql://renovi:renovi@db:5432/renovi
       CRON_TICK_MS: "5000"
-      CRON_MAX_RUNTIME_MS: "55000"
+      QUEUE_MAX_RUNTIME_MS: "290000"
       CRON_BATCH_SIZE: "1"
     ports:
       - "3000:3000"
@@ -50,14 +50,14 @@ services:
       migrate:
         condition: service_completed_successfully
 
-  # Simula o Vercel Cron localmente: chama o endpoint de processamento a cada 60s.
-  # (O endpoint roda em self-loop de ~55s, então a cobertura fica quase contínua.)
+  # Simula o Vercel Cron localmente: chama o endpoint de processamento a cada 30 min.
+  # (O envio normal acontece logo após o webhook; aqui é só a rede de segurança.)
   cron:
     image: curlimages/curl:8.11.1
     entrypoint:
       - /bin/sh
       - -c
-      - "while true; do curl -s http://web:3000/api/cron/process-queue >/dev/null || true; sleep 60; done"
+      - "while true; do curl -s http://web:3000/api/cron/process-queue >/dev/null || true; sleep 1800; done"
     depends_on:
       web:
         condition: service_started
