@@ -110,13 +110,13 @@ curl http://localhost:3000/api/cron/process-queue
 3. **Cron**: já configurado em `apps/web/vercel.json`
    (`*/30 * * * *` → `/api/cron/process-queue`).
 
-> ⚠️ **Plano necessário para o cron de 1 minuto.** O Vercel Cron só dispara em
+> ⚠️ **Plano necessário para o cron de 30 minutos.** O Vercel Cron só dispara em
 > intervalos de minuto no plano **Pro**. No **Hobby** ele roda ~1x/dia, o que
-> quebra o processamento da fila. Opções:
+> atrasa a recuperação de envios interrompidos. Opções:
 > - usar plano **Pro** (recomendado); ou
 > - manter Hobby e apontar um **agendador externo** (cron-job.org, Upstash
 >   QStash, etc.) para `GET https://SEU_DOMINIO/api/cron/process-queue` a cada
->   1 minuto — o mesmo endpoint atende os dois casos.
+>   30 minutos — o mesmo endpoint atende os dois casos.
 
 ### Variáveis de ambiente
 
@@ -125,7 +125,7 @@ curl http://localhost:3000/api/cron/process-queue
 | `DATABASE_URL`          | Conexão Neon com pool (app/runtime).                 |
 | `DATABASE_URL_UNPOOLED` | Conexão sem pool (migrations `drizzle-kit`).         |
 | `CRON_TICK_MS`          | Intervalo entre ticks da fila (padrão `5000`).       |
-| `QUEUE_MAX_RUNTIME_MS`  | Duração máxima de uma drenagem (padrão `290000`).    |
+| `QUEUE_MAX_RUNTIME_MS`  | Duração máxima de uma drenagem (padrão `270000`).    |
 | `CRON_BATCH_SIZE`       | Itens processados por tick (padrão `1`).             |
 
 ## Próximas integrações

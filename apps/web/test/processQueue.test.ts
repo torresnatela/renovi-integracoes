@@ -155,7 +155,7 @@ describe("drainQueue", () => {
     await saveDestination(db, { name: "bc", webhookUrl: "https://bc" });
     const time = fakeTime();
     const result = await drainQueue({
-      db, fetchFn: okFetch(), tickMs: 5_000, maxRuntimeMs: 290_000, ...time,
+      db, fetchFn: okFetch(), tickMs: 5_000, maxRuntimeMs: 270_000, ...time,
     });
     expect(result).toEqual({ ticks: 1, sent: 0, failed: 0 });
     expect(time.sleep).not.toHaveBeenCalled();
@@ -170,7 +170,7 @@ describe("drainQueue", () => {
       new Response("", { status: ++calls < 3 ? 500 : 200 }),
     );
     const result = await drainQueue({
-      db, fetchFn, tickMs: 5_000, maxRuntimeMs: 290_000, ...time,
+      db, fetchFn, tickMs: 5_000, maxRuntimeMs: 270_000, ...time,
     });
     expect(result).toEqual({ ticks: 3, sent: 1, failed: 2 });
     expect(time.sleep.mock.calls).toEqual([[60_000], [60_000]]);
@@ -181,7 +181,7 @@ describe("drainQueue", () => {
     await seedPending();
     const fetchFn = vi.fn(async () => new Response("", { status: 500 }));
     await drainQueue({
-      db, fetchFn, tickMs: 5_000, maxRuntimeMs: 290_000, ...fakeTime(),
+      db, fetchFn, tickMs: 5_000, maxRuntimeMs: 270_000, ...fakeTime(),
     });
     expect(fetchFn).toHaveBeenCalledTimes(5);
     expect(await listQueue(db, { status: "failed", limit: 10 })).toHaveLength(1);
@@ -190,7 +190,7 @@ describe("drainQueue", () => {
   it("leaves leads pending without a destination and sends them once one is saved", async () => {
     await seedPending();
     const time = fakeTime();
-    const deps = { db, tickMs: 5_000, maxRuntimeMs: 290_000, ...time };
+    const deps = { db, tickMs: 5_000, maxRuntimeMs: 270_000, ...time };
     expect((await drainQueue({ ...deps, fetchFn: okFetch() })).ticks).toBe(1);
     await saveDestination(db, { name: "bc", webhookUrl: "https://bc" });
     expect((await drainQueue({ ...deps, fetchFn: okFetch() })).sent).toBe(1);
@@ -201,7 +201,7 @@ describe("drainQueue", () => {
     await seedPending();
     const fetchFn = okFetch();
     const run = () =>
-      drainQueue({ db, fetchFn, tickMs: 5_000, maxRuntimeMs: 290_000, ...fakeTime() });
+      drainQueue({ db, fetchFn, tickMs: 5_000, maxRuntimeMs: 270_000, ...fakeTime() });
     await Promise.all([run(), run()]);
     expect(fetchFn).toHaveBeenCalledTimes(1);
   });

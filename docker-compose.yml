@@ -40,7 +40,7 @@ services:
     environment:
       DATABASE_URL: postgresql://renovi:renovi@db:5432/renovi
       CRON_TICK_MS: "5000"
-      QUEUE_MAX_RUNTIME_MS: "290000"
+      QUEUE_MAX_RUNTIME_MS: "270000"
       CRON_BATCH_SIZE: "1"
     ports:
       - "3000:3000"

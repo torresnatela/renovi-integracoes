@@ -2,8 +2,12 @@ import { after } from "next/server";
 import { getDb } from "@renovi/db";
 import { drainQueue, type LoopResult } from "@/lib/handlers/processQueue";
 
-/** Abaixo do maxDuration (300s) das rotas; cobre as 5 tentativas de 60 em 60s. */
-const DEFAULT_MAX_RUNTIME_MS = 290_000;
+/**
+ * Cobre as 5 tentativas de 60 em 60s e deixa 30s de folga até o maxDuration
+ * (300s), que também conta o tempo da requisição: ser encerrado no meio de um
+ * envio deixaria o lead preso em `processing`.
+ */
+const DEFAULT_MAX_RUNTIME_MS = 270_000;
 
 export function drainNow(): Promise<LoopResult> {
   return drainQueue({
