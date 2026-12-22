@@ -97,9 +97,17 @@ export default function AdminPage() {
   useEffect(() => {
     refresh();
     const id = setInterval(() => {
-      if (liveRef.current) refresh();
+      // Aba escondida não consulta: uma aba esquecida manteria o Neon acordado.
+      if (liveRef.current && !document.hidden) refresh();
     }, REFRESH_MS);
-    return () => clearInterval(id);
+    const onVisible = () => {
+      if (liveRef.current && !document.hidden) refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [refresh]);
 
   async function save(e: React.FormEvent) {

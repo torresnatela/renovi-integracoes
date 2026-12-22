@@ -4,9 +4,12 @@ import {
   listDestinations,
   saveDestination,
 } from "@renovi/db";
+import { drainAfterResponse } from "@/lib/drain";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// O envio da fila continua depois da resposta (inclui as retentativas).
+export const maxDuration = 300;
 
 export async function GET(): Promise<Response> {
   const db = getDb();
@@ -40,5 +43,7 @@ export async function POST(req: Request): Promise<Response> {
       : "BotConversa";
 
   const destination = await saveDestination(db, { name, webhookUrl });
+  // Leads que esperavam um link ativo saem agora.
+  drainAfterResponse();
   return Response.json({ ok: true, destination });
 }

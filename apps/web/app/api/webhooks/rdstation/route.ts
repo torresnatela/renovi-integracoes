@@ -1,8 +1,11 @@
 import { getDb } from "@renovi/db";
+import { drainAfterResponse } from "@/lib/drain";
 import { handleRdStationWebhook } from "@/lib/handlers/rdstationWebhook";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// O envio da fila continua depois da resposta (inclui as retentativas).
+export const maxDuration = 300;
 
 /**
  * Endpoint que deve ser cadastrado no RD Station como destino do webhook.
@@ -15,6 +18,9 @@ export async function POST(req: Request): Promise<Response> {
   } catch {
     body = null;
   }
+
+  // Também em caso de erro: parte dos leads pode já ter entrado na fila.
+  drainAfterResponse();
 
   try {
     const db = getDb();
